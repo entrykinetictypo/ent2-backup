@@ -7,7 +7,7 @@ function isTargetPage() {
 function getActualUrl(url) {
     try {
         if (url.includes("/redirect?external=")) {
-            const fullUrl = url.startsWith("http") ? url : window.location.origin + url;
+            const fullUrl = url.startsWith("http") ? url : 'https://playentry.org' + url;
             const urlObj = new URL(fullUrl);
             return urlObj.searchParams.get("external") || url;
         }
@@ -85,7 +85,7 @@ function stripHtml(html) {
 function safeUrl(url) {
     if (!url) return "about:blank";
     try {
-        const parsed = new URL(url, window.location.origin);
+        const parsed = new URL(url, 'https://playentry.org');
         if (parsed.protocol === "http:" || parsed.protocol === "https:") {
             return parsed.toString();
         }

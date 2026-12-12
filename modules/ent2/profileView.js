@@ -58,10 +58,10 @@ async function fetchUserCommunityList(userId, category = 'all') {
     `;
 
     try {
-        const res = await fetch('https://playentry.org/graphql/' + opName, {
+        const res = await ent2ApiFetch('https://playentry.org/graphql/' + opName, {
             method: 'POST',
             headers,
-            credentials: 'include',
+            credentials: 'omit',
             body: JSON.stringify({
                 query: graphqlQueryStr,
                 variables: {
@@ -74,7 +74,7 @@ async function fetchUserCommunityList(userId, category = 'all') {
         });
 
         const data = await res.json();
-        return data?.data?.discussList?.list || [];
+        return (data?.data?.discussList?.list || []).filter(ent2IsPublicPost);
     } catch (err) {
         console.error('[ent2] Error fetching user community posts:', err);
         return [];
@@ -128,23 +128,23 @@ async function loadEnt2FullUserProfile(container, isDark, userId, navTo) {
         const headers = getPlayEntryFetchHeaders();
 
         const [resStatus, resProjects] = await Promise.all([
-            fetch("https://playentry.org/graphql/FIND_USERSTATUS_BY_USERNAME", {
+            ent2ApiFetch("https://playentry.org/graphql/FIND_USERSTATUS_BY_USERNAME", {
                 method: "POST",
                 headers,
-                credentials: "include",
+                credentials: 'omit',
                 body: JSON.stringify({ query: queryUserStatus, variables: { id: userId } })
             }),
-            fetch("https://playentry.org/graphql/SELECT_USER_PROJECTS", {
+            ent2ApiFetch("https://playentry.org/graphql/SELECT_USER_PROJECTS", {
                 method: "POST",
                 headers,
-                credentials: "include",
+                credentials: 'omit',
                 body: JSON.stringify({
                     query: queryUserProjects,
                     variables: {
                         searchType: "scroll",
                         user: userId,
                         term: "all",
-                        isOpen: "all",
+                        isOpen: "open",
                         pageParam: { display: 12, sort: "created" }
                     }
                 })
@@ -157,6 +157,7 @@ async function loadEnt2FullUserProfile(container, isDark, userId, navTo) {
         const userstatus = statusJson?.data?.userstatus;
         const userProjects = projectsJson?.data?.userProjectList;
 
+        if (!userstatus && ent2NetworkError) { renderEnt2ProfileUnavailable(container, userId, ent2NetworkError); return; }
         if (!userstatus) {
             container.innerHTML = `
                 <div style="background:${isDark ? 'rgba(30, 41, 59, 0.7)' : 'rgba(255, 255, 255, 0.85)'}; backdrop-filter:blur(24px); border:1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)'}; border-radius:28px; padding:48px; text-align:center;">
@@ -195,7 +196,7 @@ async function loadEnt2FullUserProfile(container, isDark, userId, navTo) {
         const commData = statusData.community || {};
         const bookmarkData = statusData.bookmark || {};
         const prizeList = userstatus.representativeContestPrizes || [];
-        const projectList = userProjects?.list || [];
+        const projectList = (userProjects?.list || []).filter(ent2IsPublicProject);
 
         // Calculated stats
         const totalCommPosts = (commData.free || 0) + (commData.qna || 0) + (commData.tips || 0);
@@ -635,7 +636,7 @@ async function loadEnt2FullUserProfile(container, isDark, userId, navTo) {
 
                                     ${thumbnail ? `
                                         <div class="ent2-post-card-thumb" data-post-idx="${pIdx}" style="width:100%; height:120px; border-radius:12px; overflow:hidden; margin-bottom:10px; background:${isDark ? '#0f172a' : '#f1f5f9'}; cursor:pointer; position:relative; border:1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'};" title="이미지 미리보기 (클릭 시 상세보기)">
-                                            <img src="${escapeHtml(thumbnail)}" style="width:100%; height:100%; object-fit:cover; transition:transform 0.2s;" onerror="this.parentElement.style.display='none';" onmouseover="this.style.transform='scale(1.05)';" onmouseout="this.style.transform='scale(1)';">
+                                            <img src="${escapeHtml(thumbnail)}" style="width:100%; height:100%; object-fit:cover; transition:transform 0.2s;" data-ent2-fallback="hide">
                                         </div>
                                     ` : ''}
 
@@ -681,8 +682,8 @@ async function loadEnt2FullUserProfile(container, isDark, userId, navTo) {
                 goCommBtn.onclick = () => {
                     const targetId = userstatus?.id || userId;
                     const commPath = `/ent2/comm?user=${encodeURIComponent(targetId)}`;
-                    if (window.location.hostname === 'playentry.org' && window.location.pathname.startsWith('/ent2')) {
-                        history.pushState({}, '', commPath);
+                    if (ent2Route().pathname.startsWith('/ent2')) {
+                        ent2PushState({}, '', commPath);
                         if (typeof handleEnt2PageRoute === 'function') handleEnt2PageRoute();
                     } else {
                         window.location.href = commPath;
@@ -712,12 +713,7 @@ async function loadEnt2FullUserProfile(container, isDark, userId, navTo) {
 
     } catch (err) {
         console.error("[ent2] Full profile load error:", err);
-        container.innerHTML = `
-            <div style="background:${isDark ? 'rgba(30, 41, 59, 0.7)' : 'rgba(255, 255, 255, 0.85)'}; backdrop-filter:blur(24px); border:1px solid ${isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)'}; border-radius:28px; padding:48px; text-align:center;">
-                <h3 style="color:#ef4444; font-size:18px; font-weight:800; margin:0 0 12px 0;">오류가 발생했습니다</h3>
-                <p style="color:${isDark ? '#94a3b8' : '#64748b'}; font-size:13px; margin:0 0 20px 0;">(${escapeHtml(err.message)})</p>
-            </div>
-        `;
+        renderEnt2ProfileUnavailable(container, userId, err.message);
     }
 }
 

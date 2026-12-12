@@ -321,7 +321,7 @@ async function fetchEnt2Projects(isMore = false) {
 
     if (isUserProjectList) {
         variables.user = targetUserId;
-        variables.isOpen = "all";
+        variables.isOpen = "open";
     }
 
     if (ent2ProjectState.sort === 'oldest' || isNegLikeSort || isNegCommentSort) {
@@ -356,10 +356,10 @@ async function fetchEnt2Projects(isMore = false) {
             ? getPlayEntryFetchHeaders() 
             : { 'Content-Type': 'application/json', 'x-client-type': 'Client' };
 
-        const res = await fetch(`https://playentry.org/graphql/${queryName}`, {
+        const res = await ent2ApiFetch(`https://playentry.org/graphql/${queryName}`, {
             method: 'POST',
             headers: fetchHeaders,
-            credentials: 'include',
+            credentials: 'omit',
             body: JSON.stringify({
                 query: graphqlQuery,
                 variables: variables
@@ -376,7 +376,7 @@ async function fetchEnt2Projects(isMore = false) {
         const dataObj = result.data ? result.data[listKey] : null;
         if (!dataObj) throw new Error('데이터 응답 형식이 올바르지 않습니다.');
 
-        let newList = dataObj.list || [];
+        let newList = (dataObj.list || []).filter(ent2IsPublicProject);
         
         // 시/일/월/년 정밀 시간 범위 필터링
         const now = Date.now();
@@ -489,7 +489,7 @@ async function renderEnt2ProjectExploreTab(container, isDark, navTo) {
                             </span>
                         </h2>
                         <p style="font-size:13px; font-weight:600; margin:0; color:${isDark ? '#8b95a1' : '#6b7684'};">
-                            인기 작품, 스태프 선정작, 팔로잉 작품 및 전체 엔트리 작품을 정밀 탐색합니다.
+                            인기 작품, 스태프 선정작 및 공개 엔트리 작품을 정밀 탐색합니다.
                         </p>
                     </div>
 
@@ -497,7 +497,7 @@ async function renderEnt2ProjectExploreTab(container, isDark, navTo) {
                     <div style="display:flex; gap:6px; background:${isDark ? '#101013' : '#f2f4f6'}; padding:4px; border-radius:16px; border:1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)'};">
                         <button data-preset="popular" class="ent2-proj-preset-btn" style="padding:8px 14px; border-radius:12px; border:none; font-size:12.5px; font-weight:800; cursor:pointer; transition:all 0.2s;">인기작품 (인작)</button>
                         <button data-preset="staff" class="ent2-proj-preset-btn" style="padding:8px 14px; border-radius:12px; border:none; font-size:12.5px; font-weight:800; cursor:pointer; transition:all 0.2s;">스태프선정 (스선)</button>
-                        <button data-preset="following" class="ent2-proj-preset-btn" style="padding:8px 14px; border-radius:12px; border:none; font-size:12.5px; font-weight:800; cursor:pointer; transition:all 0.2s;">팔로잉 회원</button>
+                        <button data-preset="following" disabled title="로그인 전용 기능은 지원하지 않습니다." class="ent2-proj-preset-btn" style="padding:8px 14px; border-radius:12px; border:none; font-size:12.5px; font-weight:800; cursor:pointer; transition:all 0.2s;">팔로잉 회원</button>
                         <button data-preset="all" class="ent2-proj-preset-btn" style="padding:8px 14px; border-radius:12px; border:none; font-size:12.5px; font-weight:800; cursor:pointer; transition:all 0.2s;">모든 작품</button>
                     </div>
                 </div>
@@ -835,7 +835,7 @@ function computeProjSearchAfterTimestamp(term, selectedDate) {
                 const createdDate = p.created ? new Date(p.created).toLocaleDateString() : '';
 
                 return `
-                    <div class="ent2-proj-card" data-proj-id="${p.id}" data-proj-idx="${idx}" style="background:${isDark ? '#19191d' : '#ffffff'}; border:1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}; border-radius:20px; overflow:hidden; display:flex; flex-direction:column; transition:transform 0.2s cubic-bezier(0.16,1,0.3,1), box-shadow 0.2s; cursor:pointer;" onmouseover="this.style.transform='translateY(-4px)'; this.style.boxShadow='0 12px 30px rgba(0,0,0,0.15)';" onmouseout="this.style.transform='translateY(0)'; this.style.boxShadow='none';">
+                    <div class="ent2-proj-card" data-proj-id="${p.id}" data-proj-idx="${idx}" style="background:${isDark ? '#19191d' : '#ffffff'}; border:1px solid ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}; border-radius:20px; overflow:hidden; display:flex; flex-direction:column; transition:transform 0.2s cubic-bezier(0.16,1,0.3,1), box-shadow 0.2s; cursor:pointer;">
                         <!-- Thumbnail -->
                         <div class="ent2-proj-thumb-wrap" style="position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; background:#000;">
                             <img src="${thumbUrl}" style="width:100%; height:100%; object-fit:cover; transition:transform 0.3s ease;" onerror="this.src='https://playentry.org/img/DefaultCardUserThmb.svg'">
@@ -968,10 +968,10 @@ async function fetchEnt2ProjectDetail(projectId) {
                           document.querySelector('meta[name="csrf"]')?.getAttribute('content') || '';
         if (csrfToken) fetchHeaders['csrf-token'] = csrfToken;
 
-        const res = await fetch('https://playentry.org/graphql/SELECT_PROJECT', {
+        const res = await ent2ApiFetch('https://playentry.org/graphql/SELECT_PROJECT', {
             method: 'POST',
             headers: fetchHeaders,
-            credentials: 'include',
+            credentials: 'omit',
             body: JSON.stringify({
                 query: `
                     query SELECT_PROJECT($id: ID!, $groupId: ID) {
@@ -1073,7 +1073,7 @@ async function fetchEnt2ProjectDetail(projectId) {
             })
         });
         const data = await res.json();
-        return data?.data?.project || null;
+        return ent2IsPublicProject(data?.data?.project) ? data.data.project : null;
     } catch (e) {
         console.error('[ent2] Error fetching SELECT_PROJECT:', e);
         return null;
@@ -1437,11 +1437,11 @@ async function openEnt2ProjectAnalysisModal(projectOrId, isDark, initialTab = 'o
     if (authorBtn && author.id) {
         authorBtn.onclick = () => {
             closeModal();
-            if (window.location.hostname === 'playentry.org' && window.location.pathname.startsWith('/ent2')) {
-                history.pushState({}, '', `/ent2/user?id=${author.id}`);
+            if (ent2Route().pathname.startsWith('/ent2')) {
+                ent2PushState({}, '', `/ent2/user?id=${author.id}`);
                 if (typeof handleEnt2PageRoute === 'function') handleEnt2PageRoute();
             } else {
-                window.location.href = `https://playentry.org/ent2/user?id=${author.id}`;
+                window.location.href = `#/ent2/user?id=${author.id}`;
             }
         };
     }

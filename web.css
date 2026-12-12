@@ -1,0 +1,10 @@
+html,body{margin:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,Pretendard,"Noto Sans KR","Malgun Gothic",Arial,sans-serif;background:#f2f4f6}
+html.dark,html.dark body{background:#101013;color:#f2f4f6;color-scheme:dark}
+*{box-sizing:border-box}button,input,select,textarea{font:inherit}button:disabled{opacity:.5;cursor:not-allowed!important}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #3182f6;outline-offset:2px}
+#ent2-network-notice{margin:0 0 16px;padding:14px 18px;border:1px solid #f59e0b;border-radius:14px;background:#fffbeb;color:#92400e;font-size:13px;line-height:1.6}
+.dark #ent2-network-notice{background:#33250d;color:#fcd34d}
+.ent2-offline-card{background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:24px;overflow-wrap:anywhere}
+.dark .ent2-offline-card{background:#19191d;border-color:#334155}
+.ent2-offline-card h3{margin:0 0 12px}.ent2-offline-card p{font-size:13px;line-height:1.6}
+.ent2-offline-card a{display:inline-block;background:#3182f6;color:#fff;text-decoration:none;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:700}

@@ -11,7 +11,7 @@ function getEntrySiteHeader() {
 }
 
 function handleEnt2PageRoute() {
-    const path = window.location.pathname;
+    const path = ent2Route().pathname;
 
     if (!path.startsWith('/ent2')) {
         const existingRoot = document.getElementById('ent2-app-root');
@@ -93,12 +93,12 @@ function handleEnt2PageRoute() {
     }
 
     if (!profileIdParam) {
-        const urlParams = new URLSearchParams(window.location.search);
+        const urlParams = new URLSearchParams(ent2Route().search);
         profileIdParam = urlParams.get('id');
     }
 
     const isDark = document.documentElement.classList.contains('dark') || localStorage.getItem('theme') === 'dark';
-    const stateKey = `${currentTab}_${profileIdParam || ''}_${isDark ? 'dark' : 'light'}`;
+    const stateKey = `${currentTab}_${profileIdParam || ''}_${isDark ? 'dark' : 'light'}_${ent2Route().search}`;
 
     if (root.dataset.stateKey === stateKey && root.querySelector('#ent2-tab-content-area')) {
         return; // Avoid unnecessary re-rendering loop
@@ -110,7 +110,7 @@ function handleEnt2PageRoute() {
 function renderEnt2AppUI(container, currentTab, profileIdParam) {
     container.scrollTop = 0;
     const isDark = document.documentElement.classList.contains('dark') || localStorage.getItem('theme') === 'dark';
-    container.dataset.stateKey = `${currentTab}_${profileIdParam || ''}_${isDark ? 'dark' : 'light'}`;
+    container.dataset.stateKey = `${currentTab}_${profileIdParam || ''}_${isDark ? 'dark' : 'light'}_${ent2Route().search}`;
     container.style.backgroundColor = isDark ? '#101013' : '#f2f4f6';
     container.style.color = isDark ? '#f2f4f6' : '#191f28';
 
@@ -211,10 +211,7 @@ function renderEnt2AppUI(container, currentTab, profileIdParam) {
         return `padding:10px 20px; border-radius:16px; font-size:14px; font-weight:700; border:none; cursor:pointer; transition:all 0.2s cubic-bezier(0.16, 1, 0.3, 1); ${active ? 'background:#3182f6; color:#ffffff; box-shadow:0 6px 18px rgba(49,130,246,0.3);' : 'background:transparent; color:' + (isDark ? '#8b95a1' : '#6b7684')};`;
     };
 
-    let ent2LogoUrl = '/ent2-extension/logo.png';
-    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
-        ent2LogoUrl = chrome.runtime.getURL('logo.png');
-    }
+    const ent2LogoUrl = './logo.png';
 
     const svgSearch = `<svg style="width:16px; height:16px; display:inline-block; vertical-align:-2px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>`;
     const svgChat = `<svg style="width:16px; height:16px; display:inline-block; vertical-align:-2px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.3" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>`;
@@ -231,7 +228,7 @@ function renderEnt2AppUI(container, currentTab, profileIdParam) {
                     <img src="${ent2LogoUrl}" alt="ent2 Logo" style="width:34px; height:34px; border-radius:10px; object-fit:cover; box-shadow:0 6px 16px rgba(49,130,246,0.25);">
                     <div>
                         <span style="font-size:19px; font-weight:800; font-family:-apple-system, BlinkMacSystemFont, 'Pretendard', sans-serif;">ent2</span>
-                        <span style="font-size:10.5px; font-weight:800; margin-left:5px; background:rgba(49,130,246,0.12); color:#3182f6; padding:2px 8px; border-radius:10px;">ent2 extension</span>
+                        <span style="font-size:10.5px; font-weight:800; margin-left:5px; background:rgba(49,130,246,0.12); color:#3182f6; padding:2px 8px; border-radius:10px;">ent2 web</span>
                     </div>
                 </div>
 
@@ -264,16 +261,16 @@ function renderEnt2AppUI(container, currentTab, profileIdParam) {
         </header>
 
         <main class="ent2-main-container" style="flex:1; max-width:1040px; width:100%; margin:24px auto; padding:0 20px; box-sizing:border-box;">
-            <div id="ent2-tab-content-area"></div>
+            <div id="ent2-network-notice" role="status" hidden></div><div id="ent2-tab-content-area"></div>
         </main>
 
         <footer style="padding:24px; text-align:center; font-size:12.5px; font-weight:600; color:${isDark ? '#6b7684' : '#8b95a1'}; border-top:1px solid ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'}; margin-top:auto;">
-            <p>ent2 Chrome Extension</p>
+            <p>ent2 web · 비공식 엔트리 검색 서비스</p><p>공개 정보만 조회합니다. 검색 기록은 이 브라우저에 저장됩니다.</p>
         </footer>
     `;
 
     const navTo = (url) => {
-        window.history.pushState({}, '', url);
+        ent2PushState({}, '', url);
         handleEnt2PageRoute();
     };
 
@@ -300,6 +297,7 @@ function renderEnt2AppUI(container, currentTab, profileIdParam) {
         renderEnt2AppUI(container, currentTab, profileIdParam);
     };
 
+    ent2RefreshNetworkNotice();
     const contentArea = container.querySelector('#ent2-tab-content-area');
     if (currentTab === 'user') {
         renderEnt2UserSearchTab(contentArea, isDark, profileIdParam, navTo);
@@ -320,11 +318,11 @@ window.addEventListener('popstate', handleEnt2PageRoute);
 window.addEventListener('hashchange', handleEnt2PageRoute);
 
 if (typeof ent2LastPath === 'undefined') {
-    var ent2LastPath = window.location.pathname;
+    var ent2LastPath = ent2Route().pathname + ent2Route().search;
 }
 setInterval(() => {
-    if (window.location.pathname !== ent2LastPath) {
-        ent2LastPath = window.location.pathname;
+    if (ent2Route().pathname + ent2Route().search !== ent2LastPath) {
+        ent2LastPath = ent2Route().pathname + ent2Route().search;
         handleEnt2PageRoute();
     }
 }, 300);
@@ -343,11 +341,11 @@ document.addEventListener('click', (e) => {
     const href = a.getAttribute('href');
     if (!href) return;
 
-    if (href.startsWith('/ent2') || href.includes('playentry.org/ent2')) {
+    if (href.startsWith('/ent2') || href.startsWith('#/ent2')) {
         e.preventDefault();
         e.stopPropagation();
 
-        let targetPath = href;
+        let targetPath = href.startsWith('#') ? href.slice(1) : href;
         if (href.startsWith('http')) {
             try {
                 const u = new URL(href);
@@ -355,8 +353,8 @@ document.addEventListener('click', (e) => {
             } catch (err) {}
         }
 
-        if (window.location.pathname + window.location.search !== targetPath) {
-            window.history.pushState(null, '', targetPath);
+        if (ent2Route().pathname + ent2Route().search !== targetPath) {
+            ent2PushState(null, '', targetPath);
         }
         if (typeof handleEnt2PageRoute === 'function') {
             handleEnt2PageRoute();

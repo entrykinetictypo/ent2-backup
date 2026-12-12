@@ -25,7 +25,7 @@ var settings = {
   anonymousSeed: 1, // 익명 시드/번호 기본값: 1
   anonymousProfileMode: "hide", // 익명 프로필 사진 처리 방식 기본값: hide
   captureFormat: "png", // 화면 캡처 기본 포맷: png
-  apiServerUrl: "https://ais-dev-3ptxwh3b2yqydi7oot7dr4-212151393979.asia-northeast1.run.app", // 기본 API 프록시 서버 주소
+  apiServerUrl: "https://playentry.org", // 기본 API 프록시 서버 주소
   blockList: ["playentry.org/project/"],
   shortLinkDomains: ["naver.me", "m.site.naver.com", "숏.한국", "link.naver.com"], // 맞춤형 단축링크 수용 리스트
 
@@ -53,76 +53,5 @@ if (typeof VIDEO_EXTENSIONS === 'undefined') {
     var VIDEO_EXTENSIONS = [".mp4", ".mov", ".webm", ".m4v", ".avi", ".ogg", ".gifv"];
 }
 
-// 확장 컨텍스트가 유효한지 검사하는 안전 장치
-function isContextValid() {
-    try {
-        return typeof chrome !== "undefined" && chrome?.runtime && !!chrome?.runtime?.id;
-    } catch (e) {
-        return false;
-    }
-}
 
-function updateSettings(callback) {
-    if (!isContextValid()) return;
-    try {
-        chrome.storage.local.get(settings, (res) => {
-            if (!isContextValid()) return;
-            settings = { ...settings, ...res };
-            if (callback) callback();
-        });
-    } catch (e) {}
-}
-
-// 실시간 크롬 스토리지 업데이트 리스너
-try {
-    if (isContextValid() && chrome?.storage?.onChanged) {
-        chrome.storage.onChanged.addListener((changes, areaName) => {
-            if (!isContextValid()) return;
-            if (areaName === "local") {
-                let updated = false;
-                let liveStoryChanged = false;
-                for (let key in changes) {
-                    if (key in settings) {
-                        const oldVal = settings[key];
-                        const newVal = changes[key].newValue;
-                        if (oldVal !== newVal) {
-                            settings[key] = newVal;
-                            updated = true;
-                            if (key === "enableLiveStory" || key === "enableLiveStoryAutoStart") {
-                                liveStoryChanged = true;
-                            }
-                        }
-                    }
-                }
-                if (updated) {
-                    document.querySelectorAll("div.css-6wq60h.eqt5hs60").forEach(container => {
-                        container.removeAttribute("data-formatted");
-                        if (container.dataset.rawHtmlBackup) {
-                            container.innerHTML = container.dataset.rawHtmlBackup;
-                        }
-                    });
-                    document.querySelectorAll(".css-lz5fzu em, [class*='e143sozh0'] em").forEach(em => {
-                        em.removeAttribute("data-processed");
-                    });
-                    if (typeof processElements === 'function') {
-                        processElements();
-                    }
-                    if (typeof handleDarkTheme === 'function') handleDarkTheme();
-                    if (typeof handleDiscordTheme === 'function') handleDiscordTheme();
-                    if (liveStoryChanged) {
-                        window.postMessage({ type: 'LITEENTRY_SET_LIVESTORY', enabled: settings.enableLiveStory, autoStart: settings.enableLiveStoryAutoStart }, "*");
-                    }
-                }
-            }
-        });
-    }
-} catch (e) {}
-
-// inject.js 로딩 직후 세팅 요청에 동적 대응하는 브릿지 리스너
-window.addEventListener('message', (event) => {
-    if (!event.data) return;
-    
-    if (event.data.type === 'LITEENTRY_LIVESTORY_READY') {
-        window.postMessage({ type: 'LITEENTRY_SET_LIVESTORY', enabled: settings.enableLiveStory, autoStart: settings.enableLiveStoryAutoStart }, "*");
-    }
-});
+function isContextValid() { return false; }

@@ -28,7 +28,7 @@ function buildEnt2DataIndex(data) {
     for (let i = 0; i < keys.length; i++) {
         const nick = keys[i];
         const id = data[nick];
-        if (nick && id) {
+        if (nick && typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id)) {
             const lower = nick.toLowerCase();
             ent2DataJsonLowerMap.set(lower, { originalKey: nick, id });
             ent2DataEntries.push({ nickname: nick, id, lower });
@@ -78,8 +78,8 @@ async function getOrFetchEnt2DataJson(onProgress, forceRefresh = false) {
         }
 
         try {
-            if (onProgress) onProgress('최신 data.json (7.5MB) 다운로드 중...');
-const localUrl = chrome.runtime.getURL('data.json');
+            if (onProgress) onProgress('저장소의 닉네임 DB 불러오는 중...');
+const localUrl = new URL('./data.json', document.baseURI).href;
 const res = await fetch(localUrl);
             if (!res.ok) throw new Error('data.json fetch HTTP error ' + res.status);
             
@@ -95,7 +95,7 @@ const res = await fetch(localUrl);
             } catch (err) {}
 
             const updateTimeStr = new Date(now).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-            if (onProgress) onProgress(`최신 DB 업데이트 완료 (${ent2DataEntries.length.toLocaleString()}명, ${updateTimeStr})`);
+            if (onProgress) onProgress(`스냅샷 DB 로드 완료 (${ent2DataEntries.length.toLocaleString()}명, ${updateTimeStr})`);
             return data;
         } catch (err) {
             console.error('[ent2] Failed to load data.json:', err);
@@ -244,7 +244,7 @@ async function performEnt2UserSearch(queryTerm) {
     // 3. Fallback to Playentry GraphQL API
     const csrfToken = typeof getCSRFToken === 'function' ? getCSRFToken() : '';
     try {
-        const res = await fetch('https://playentry.org/graphql/SELECT_USER_BY_NICKNAME', {
+        const res = await ent2ApiFetch('https://playentry.org/graphql/SELECT_USER_BY_NICKNAME', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -294,7 +294,7 @@ function renderEnt2UserSearchTab(container, isDark, profileIdParam, navTo) {
                     <div id="ent2-db-status-badge" style="font-size:11.5px; font-weight:700; color:#3182f6; background:rgba(49,130,246,0.1); padding:6px 14px; border-radius:20px; display:inline-flex; align-items:center; gap:6px;">
                         ${svgDbIcon} <span id="ent2-db-status-text">DB 확인 중...</span>
                     </div>
-                    <button id="ent2-db-refresh-btn" title="GitHub에서 최신 data.json 다운로드 및 색인 업데이트" style="font-size:11.5px; font-weight:700; color:${isDark ? '#f8fafc' : '#334155'}; background:${isDark ? '#27272a' : '#f1f5f9'}; border:1px solid ${isDark ? '#3f3f46' : '#cbd5e1'}; padding:6px 12px; border-radius:20px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.15s;">
+                    <button id="ent2-db-refresh-btn" title="저장소의 data.json 다시 읽기" style="font-size:11.5px; font-weight:700; color:${isDark ? '#f8fafc' : '#334155'}; background:${isDark ? '#27272a' : '#f1f5f9'}; border:1px solid ${isDark ? '#3f3f46' : '#cbd5e1'}; padding:6px 12px; border-radius:20px; cursor:pointer; display:inline-flex; align-items:center; gap:5px; transition:all 0.15s;">
                         <span>최신 DB 업데이트</span>
                     </button>
                 </div>
@@ -377,8 +377,7 @@ function renderEnt2UserSearchTab(container, isDark, profileIdParam, navTo) {
         });
 
         // Update URL and Load Profile Data directly in this view
-        window.history.pushState({}, '', `/ent2/profile/${userId}`);
-        loadEnt2FullUserProfile(displayArea, isDark, userId, navTo);
+        navTo(`/ent2/profile/${encodeURIComponent(userId)}`);
     };
 
     const fetchAutocomplete = async (q) => {
@@ -474,10 +473,10 @@ function renderEnt2UserSearchTab(container, isDark, profileIdParam, navTo) {
                 }
             `;
 
-            const res = await fetch('https://playentry.org/graphql/SELECT_USER_LIST', {
+            const res = await ent2ApiFetch('https://playentry.org/graphql/SELECT_USER_LIST', {
                 method: 'POST',
                 headers: typeof getPlayEntryFetchHeaders === 'function' ? getPlayEntryFetchHeaders() : { 'Content-Type': 'application/json' },
-                credentials: 'include',
+                credentials: 'omit',
                 body: JSON.stringify({
                     query: graphqlQueryStr,
                     variables: { query: queryVal, pageParam: { display: 8, sort: "created" } }
@@ -543,7 +542,7 @@ function renderEnt2UserSearchTab(container, isDark, profileIdParam, navTo) {
             displayArea.innerHTML = `
                 <div style="padding:20px; background:rgba(239,68,68,0.08); border:1px solid rgba(239,68,68,0.2); border-radius:16px; color:#ef4444; font-size:13px; font-weight:700; text-align:center; display:flex; align-items:center; justify-content:center; gap:8px;">
                     <svg style="width:18px; height:18px; color:#ef4444;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                    <span>'${escapeHtml(query)}' 유저를 찾을 수 없습니다.</span>
+                    <span>'${escapeHtml(query)}' 유저를 로컬 DB에서 찾지 못했습니다. 온라인 검색은 API 연결 상태에 따라 제한될 수 있습니다.</span>
                 </div>
             `;
         }

@@ -128,42 +128,7 @@ function extractPlainTextFromHtml(html) {
 }
 if (typeof window !== 'undefined') window.extractPlainTextFromHtml = extractPlainTextFromHtml;
 
-function formatPostContentHtml(content) {
-    if (!content) return '<span style="opacity:0.6; font-style:italic;">(내용이 없습니다.)</span>';
-
-    if (!/<[a-z][\s\S]*>/i.test(content)) {
-        return escapeHtml(content).replace(/\n/g, '<br>');
-    }
-
-    try {
-        const parser = new DOMParser();
-        const doc = parser.parseFromString(content, 'text/html');
-
-        doc.querySelectorAll('script, style, iframe, object, embed').forEach(el => el.remove());
-
-        doc.querySelectorAll('img').forEach(img => {
-            let src = img.getAttribute('src') || img.getAttribute('data-src');
-            if (src) {
-                img.setAttribute('src', src);
-                img.style.cssText = 'max-width:100%; height:auto; border-radius:12px; margin:12px 0; display:block; box-shadow:0 4px 12px rgba(0,0,0,0.08);';
-                img.onerror = function() { this.style.display = 'none'; };
-            }
-        });
-
-        doc.querySelectorAll('a').forEach(a => {
-            a.setAttribute('target', '_blank');
-            a.setAttribute('rel', 'noopener noreferrer');
-            a.style.color = '#3182f6';
-            a.style.fontWeight = '700';
-            a.style.textDecoration = 'underline';
-        });
-
-        return doc.body.innerHTML;
-    } catch (e) {
-        console.error('[ent2] Error formatting post content HTML:', e);
-        return escapeHtml(content);
-    }
-}
+function formatPostContentHtml(content) {return ent2SanitizePostHtml(content);}
 if (typeof window !== 'undefined') window.formatPostContentHtml = formatPostContentHtml;
 
 
@@ -195,10 +160,10 @@ async function resolveLiteCommunityAuthorId(input) {
         const headers = typeof getPlayEntryFetchHeaders === 'function'
             ? getPlayEntryFetchHeaders()
             : { 'Content-Type': 'application/json', 'x-client-type': 'Client' };
-        const response = await fetch('https://playentry.org/graphql/SELECT_USER_BY_NICKNAME', {
+        const response = await ent2ApiFetch('https://playentry.org/graphql/SELECT_USER_BY_NICKNAME', {
             method: 'POST',
             headers,
-            credentials: 'include',
+            credentials: 'omit',
             body: JSON.stringify({
                 query: 'query SELECT_USER_BY_NICKNAME($nickname: String!) { user(nickname: $nickname) { id nickname } }',
                 variables: { nickname: value }
@@ -562,54 +527,7 @@ async function renderLiteCommunityFilterUI(container) {
 let joinedGroupIdsCache = null;
 let joinedGroupIdsPromise = null;
 
-async function getJoinedGroupIds() {
-    if (joinedGroupIdsCache) return joinedGroupIdsCache;
-    if (joinedGroupIdsPromise) return joinedGroupIdsPromise;
-
-    joinedGroupIdsPromise = (async () => {
-        try {
-            const fetchHeaders = typeof getPlayEntryFetchHeaders === 'function' 
-                ? getPlayEntryFetchHeaders() 
-                : { 'Content-Type': 'application/json' };
-
-            const queryStr = `
-                query SELECT_JOIN_GROUP_LIST($queryString: JSON, $pageParam: PageParam) {
-                    selectJoinGroupList(queryString: $queryString, pageParam: $pageParam) {
-                        total
-                        list {
-                            id
-                        }
-                    }
-                }
-            `;
-
-            const res = await fetch('https://playentry.org/graphql/SELECT_JOIN_GROUP_LIST', {
-                method: 'POST',
-                headers: fetchHeaders,
-                credentials: 'include',
-                body: JSON.stringify({
-                    query: queryStr,
-                    variables: {
-                        pageParam: { currentPage: 1, sort: "updated" }
-                    }
-                })
-            });
-
-            const json = await res.json();
-            const list = json?.data?.selectJoinGroupList?.list || [];
-            joinedGroupIdsCache = new Set(list.map(g => g.id).filter(Boolean));
-            return joinedGroupIdsCache;
-        } catch (e) {
-            console.error('[ent2] Error fetching SELECT_JOIN_GROUP_LIST:', e);
-            joinedGroupIdsCache = new Set();
-            return joinedGroupIdsCache;
-        } finally {
-            joinedGroupIdsPromise = null;
-        }
-    })();
-
-    return joinedGroupIdsPromise;
-}
+async function getJoinedGroupIds() { return new Set(); }
 
 function computeSearchAfterTimestamp(selectedDate) {
     if (selectedDate) {
@@ -751,16 +669,16 @@ async function executeLiteCommunityQuery(container) {
             ? getPlayEntryFetchHeaders() 
             : { 'Content-Type': 'application/json' };
 
-        const res = await fetch('https://playentry.org/graphql/' + opName, {
+        const res = await ent2ApiFetch('https://playentry.org/graphql/' + opName, {
             method: 'POST',
             headers: fetchHeaders,
-            credentials: 'include',
+            credentials: 'omit',
             body: JSON.stringify({ query: graphqlQueryStr, variables: vars })
         });
 
         const data = await res.json();
         const discussList = data?.data?.discussList;
-        let posts = discussList?.list || [];
+        let posts = (discussList?.list || []).filter(ent2IsPublicPost);
         let total = discussList?.total || 0;
         liteCommunityState.nextSearchAfter = discussList?.searchAfter || null;
 
@@ -908,7 +826,7 @@ async function executeLiteCommunityQuery(container) {
 
                             ${thumbnail ? `
                                 <div class="ent2-comm-card-thumb" data-post-idx="${idx}" style="width:100%; height:140px; border-radius:12px; overflow:hidden; margin-bottom:10px; background:${isDark ? '#0f172a' : '#f1f5f9'}; cursor:pointer; position:relative; border:1px solid ${isDark ? '#334155' : '#e2e8f0'};" title="이미지 미리보기 (클릭 시 상세보기)">
-                                    <img src="${escapeHtml(thumbnail)}" style="width:100%; height:100%; object-fit:cover; transition:transform 0.25s ease;" onerror="this.parentElement.style.display='none';" onmouseover="this.style.transform='scale(1.05)';" onmouseout="this.style.transform='scale(1)';">
+                                    <img src="${escapeHtml(thumbnail)}" style="width:100%; height:100%; object-fit:cover; transition:transform 0.25s ease;" data-ent2-fallback="hide">
                                     <span style="position:absolute; bottom:6px; right:6px; font-size:9.5px; font-weight:800; color:#ffffff; background:rgba(0,0,0,0.65); padding:2px 6px; border-radius:6px; backdrop-filter:blur(4px);">썸네일</span>
                                 </div>
                             ` : ''}
@@ -925,7 +843,7 @@ async function executeLiteCommunityQuery(container) {
                         </div>
 
                         <div style="display:flex; align-items:center; justify-content:space-between; border-top:1px solid ${isDark ? '#33353a' : '#f1f5f9'}; padding-top:12px; margin-top:4px;">
-                            <a href="https://playentry.org/ent2/profile/${author.id || ''}" class="ent2-comm-card-author-link" data-user-id="${author.id || ''}" style="display:flex; align-items:center; gap:8px; text-decoration:none; overflow:hidden;">
+                            <a href="#/ent2/profile/${author.id || ''}" class="ent2-comm-card-author-link" data-user-id="${author.id || ''}" style="display:flex; align-items:center; gap:8px; text-decoration:none; overflow:hidden;">
                                 <img src="${avatarImg}" style="width:24px; height:24px; border-radius:50%; object-fit:cover;" onerror="this.src='https://playentry.org/img/DefaultCardUserThmb.svg'">
                                 <span style="font-size:11.5px; font-weight:700; color:${isDark ? '#cbd5e1' : '#33353a'}; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                                     ${markHtml}${escapeHtml(author.nickname || '익명')}
@@ -1048,7 +966,7 @@ async function executeLiteCommunityQuery(container) {
 }
 
 async function renderEnt2CommTab(container, isDark, navTo) {
-    const urlParams = new URLSearchParams(window.location.search);
+    const urlParams = new URLSearchParams(ent2Route().search);
     const userParam = urlParams.get('user') || urlParams.get('userId') || urlParams.get('id');
     if (userParam) {
         liteCommunityState.user = userParam;
@@ -1074,10 +992,10 @@ async function fetchEnt2LikeList(targetId, targetSubject = 'discuss', start = 0,
             ? getPlayEntryFetchHeaders() 
             : { 'Content-Type': 'application/json', 'x-client-type': 'Client' };
 
-        const res = await fetch('https://playentry.org/graphql/LIKE_LIST', {
+        const res = await ent2ApiFetch('https://playentry.org/graphql/LIKE_LIST', {
             method: 'POST',
             headers: fetchHeaders,
-            credentials: 'include',
+            credentials: 'omit',
             body: JSON.stringify({
                 query: `
                     query LIKE_LIST($target: String, $groupId: ID, $pageParam: PageParam) {
@@ -1141,10 +1059,10 @@ async function fetchEnt2CommentList(targetId, display = 30, searchAfter = null) 
             bodyVars.searchAfter = searchAfter;
         }
 
-        const res = await fetch('https://playentry.org/graphql/SELECT_COMMENTS', {
+        const res = await ent2ApiFetch('https://playentry.org/graphql/SELECT_COMMENTS', {
             method: 'POST',
             headers: fetchHeaders,
-            credentials: 'include',
+            credentials: 'omit',
             body: JSON.stringify({
                 query: `
                     query SELECT_COMMENTS(
@@ -1332,7 +1250,7 @@ async function openEnt2LikeListModal(targetId, targetSubject = 'discuss') {
 
                 const roleBadge = u.role === 'teacher' ? '<span style="font-size:10px; font-weight:800; color:#3b82f6; background:rgba(59,130,246,0.12); padding:2px 6px; border-radius:6px; margin-left:6px;">선생님</span>' : (u.role === 'admin' ? '<span style="font-size:10px; font-weight:800; color:#ef4444; background:rgba(239,68,68,0.12); padding:2px 6px; border-radius:6px; margin-left:6px;">운영자</span>' : '');
 
-                const profileUrl = `https://playentry.org/ent2/profile/${u.id || ''}`;
+                const profileUrl = `#/ent2/profile/${u.id || ''}`;
 
                 const itemDiv = document.createElement('div');
                 itemDiv.style.cssText = `display:flex; align-items:center; justify-content:space-between; padding:4px 0; gap:14px;`;
@@ -1352,10 +1270,10 @@ async function openEnt2LikeListModal(targetId, targetSubject = 'discuss') {
                     link.onclick = (e) => {
                         const uid = link.getAttribute('data-user-id');
                         if (!uid) return;
-                        if (window.location.hostname === 'playentry.org' && window.location.pathname.startsWith('/ent2') && typeof handleEnt2PageRoute === 'function') {
+                        if (ent2Route().pathname.startsWith('/ent2') && typeof handleEnt2PageRoute === 'function') {
                             e.preventDefault();
                             overlay.remove();
-                            history.pushState({}, '', `/ent2/profile/${uid}`);
+                            ent2PushState({}, '', `/ent2/profile/${uid}`);
                             handleEnt2PageRoute();
                         }
                     };
@@ -1450,7 +1368,7 @@ async function loadEnt2CommentsForPost(postId, isDark) {
             imageHtml = `<div style="margin-top:6px;"><img src="${imgUrl}" style="max-width:180px; max-height:180px; border-radius:8px; object-fit:cover;"></div>`;
         }
 
-        const profileUrl = (window.location.hostname === 'playentry.org' && window.location.pathname.startsWith('/ent2'))
+        const profileUrl = (ent2Route().pathname.startsWith('/ent2'))
             ? `/ent2/profile/${u.id}`
             : `https://playentry.org/profile/${u.id}`;
 
@@ -1476,7 +1394,7 @@ async function loadEnt2CommentsForPost(postId, isDark) {
                 ${stickerHtml}
                 ${imageHtml}
                 <div style="display:flex; align-items:center; gap:12px; font-size:11px; color:${isDark ? '#94a3b8' : '#64748b'}; font-weight:700; margin-top:2px;">
-                    <button class="ent2-comment-like-list-btn" data-comment-id="${c.id}" style="background:transparent; border:none; color:${isDark ? '#94a3b8' : '#64748b'}; cursor:pointer; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:8px; transition:all 0.2s;" onmouseover="this.style.background='rgba(239,68,68,0.12)'; this.style.color='#ef4444';" onmouseout="this.style.background='transparent'; this.style.color='${isDark ? '#94a3b8' : '#64748b'}';">
+                    <button class="ent2-comment-like-list-btn" data-comment-id="${c.id}" style="background:transparent; border:none; color:${isDark ? '#94a3b8' : '#64748b'}; cursor:pointer; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:8px; transition:all 0.2s;">
                         <span>좋아요 ${c.likesLength || 0}</span>
                         <span style="font-size:10px; color:#ef4444; font-weight:800; margin-left:2px;">(좋아요 목록)</span>
                     </button>
@@ -1500,11 +1418,11 @@ async function loadEnt2CommentsForPost(postId, isDark) {
     box.querySelectorAll('.ent2-comment-user-link').forEach(link => {
         link.onclick = (e) => {
             const uid = link.getAttribute('data-user-id');
-            if (window.location.hostname === 'playentry.org' && window.location.pathname.startsWith('/ent2') && typeof handleEnt2PageRoute === 'function') {
+            if (ent2Route().pathname.startsWith('/ent2') && typeof handleEnt2PageRoute === 'function') {
                 e.preventDefault();
                 const modal = document.getElementById('ent2-post-modal-overlay');
                 if (modal) modal.remove();
-                history.pushState({}, '', `/ent2/profile/${uid}`);
+                ent2PushState({}, '', `/ent2/profile/${uid}`);
                 handleEnt2PageRoute();
             }
         };
@@ -1523,10 +1441,10 @@ async function fetchEnt2PostDetail(postId) {
         };
         if (csrfToken) fetchHeaders['csrf-token'] = csrfToken;
 
-        const res = await fetch('https://playentry.org/graphql/SELECT_DISCUSS', {
+        const res = await ent2ApiFetch('https://playentry.org/graphql/SELECT_DISCUSS', {
             method: 'POST',
             headers: fetchHeaders,
-            credentials: 'include',
+            credentials: 'omit',
             body: JSON.stringify({
                 query: `
                     query SELECT_DISCUSS($id: ID!) {
@@ -1939,7 +1857,7 @@ async function openEnt2AnalysisSidePanel(postOrId, isDark, postCardEl) {
                     ${dateStr}
                 </div>
                 ${author.id ? `
-                    <a href="https://playentry.org/ent2/profile/${author.id}" class="ent2-profile-nav-link" data-user-id="${escapeHtml(author.id)}" style="display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-size: 13px; font-weight: 700; color: ${isDark ? '#94a3b8' : '#52525b'};">
+                    <a href="#/ent2/profile/${author.id}" class="ent2-profile-nav-link" data-user-id="${escapeHtml(author.id)}" style="display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-size: 13px; font-weight: 700; color: ${isDark ? '#94a3b8' : '#52525b'};">
                         <img src="${authorImg}" style="width: 22px; height: 22px; border-radius: 50%; object-fit: cover;" onerror="this.src='https://playentry.org/img/DefaultCardUserThmb.svg'">
                         <span>${escapeHtml(author.nickname || '익명')}</span>
                     </a>
@@ -2021,7 +1939,7 @@ async function openEnt2AnalysisSidePanel(postOrId, isDark, postCardEl) {
                     ) : 'https://playentry.org/img/DefaultCardUserThmb.svg';
 
                     const cDate = formatCommentDetailDate(c.created);
-                    const cProfileUrl = `https://playentry.org/ent2/profile/${cu.id || ''}`;
+                    const cProfileUrl = `#/ent2/profile/${cu.id || ''}`;
                     const cLikes = c.likesLength || 0;
                     const cReplies = (Array.isArray(c.comments) ? c.comments.length : (c.commentsLength || 0));
 
@@ -2080,7 +1998,7 @@ async function openEnt2AnalysisSidePanel(postOrId, isDark, postCardEl) {
         </div>
     `;
 
-    // Hook profile navigation links to https://playentry.org/ent2/profile/id
+    // Hook profile navigation links to #/ent2/profile/id
     bodyEl.querySelectorAll('.ent2-profile-nav-link').forEach(link => {
         link.onclick = (e) => {
             const uid = link.getAttribute('data-user-id');
@@ -2151,14 +2069,14 @@ async function openEnt2AnalysisSidePanel(postOrId, isDark, postCardEl) {
                     liteCommunityState.searchAfter = null;
                     liteCommunityState.cursors = [null];
                     
-                    if (window.location.pathname.startsWith('/ent2/comm')) {
+                    if (ent2Route().pathname.startsWith('/ent2/comm')) {
                         const commMount = currentCommContainer || document.getElementById('ent2-comm-filter-mount') || document.getElementById('ent2-tab-content-area');
                         if (commMount) {
                             renderLiteCommunityFilterUI(commMount);
                             executeLiteCommunityQuery(commMount);
                         }
                     } else if (typeof handleEnt2PageRoute === 'function') {
-                        history.pushState({}, '', '/ent2/comm');
+                        ent2PushState({}, '', '/ent2/comm');
                         handleEnt2PageRoute();
                     }
                 }
@@ -2169,11 +2087,11 @@ async function openEnt2AnalysisSidePanel(postOrId, isDark, postCardEl) {
 
 function openEnt2UserProfile(userId) {
     if (!userId) return;
-    if (window.location.hostname === 'playentry.org' && window.location.pathname.startsWith('/ent2')) {
-        history.pushState({}, '', `/ent2/profile/${userId}`);
+    if (ent2Route().pathname.startsWith('/ent2')) {
+        ent2PushState({}, '', `/ent2/profile/${userId}`);
         if (typeof handleEnt2PageRoute === 'function') handleEnt2PageRoute();
     } else {
-        window.location.href = `https://playentry.org/ent2/profile/${userId}`;
+        window.location.href = `#/ent2/profile/${userId}`;
     }
 }
 
